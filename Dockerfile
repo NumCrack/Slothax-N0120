@@ -6,8 +6,13 @@ RUN pacman -Syu --noconfirm --needed clang lld llvm python curl
 WORKDIR /build/overwrite_bootloader
 COPY overwrite_bootloader/ .
 
-RUN curl -fsSL -o librecalc-bootloader.dfu \
-    "https://github.com/NumCrack/LibreCalc/releases/latest/download/librecalc-bootloader.dfu"
+ARG LIBRECALC_TAG=latest
+RUN if [ "$LIBRECALC_TAG" = latest ]; then \
+        base="https://github.com/NumCrack/LibreCalc/releases/latest/download"; \
+    else \
+        base="https://github.com/NumCrack/LibreCalc/releases/download/$LIBRECALC_TAG"; \
+    fi \
+    && curl -fsSL -o librecalc-bootloader.dfu "$base/librecalc-bootloader.dfu"
 
 RUN make clean all EXPORT_DIR=build
 
