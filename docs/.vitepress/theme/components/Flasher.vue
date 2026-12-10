@@ -25,6 +25,7 @@ interface SlotData {
 }
 
 const NUMWORKS_PUBKEY = '48bdfc8bf3a67e1a1795b4de0db30133bdd02138109dcccd193486d27dedcd5e'
+const MAX_SUPPORTED_VERSION = [26, 4, 0]
 const iconUrl = withBase('/icon.png')
 const SLOT_URLS: Record<SlotId, string> = { A: slotAUrl, B: slotBUrl }
 
@@ -140,6 +141,31 @@ async function readSlot(slot: SlotId, d: DfuSeDevice): Promise<SlotData> {
   }
 }
 
+function parseVersion(version: string): number[] | null {
+  const m = /^(\d+)\.(\d+)(?:\.(\d+))?$/.exec(version.trim())
+  if (!m) return null
+  return [Number(m[1]), Number(m[2]), Number(m[3] ?? 0)]
+}
+
+function isVersionSupported(version: string | undefined): boolean {
+  const v = version ? parseVersion(version) : null
+  if (!v) return false
+  for (let i = 0; i < 3; i++) {
+    if (v[i] !== MAX_SUPPORTED_VERSION[i]) return v[i] < MAX_SUPPORTED_VERSION[i]
+  }
+  return true
+}
+
+function rejectUnsupportedVersion(slot: SlotData): boolean {
+  if (isVersionSupported(slot.version)) return false
+  setStatus(
+    `Slot ${slot.id} runs Epsilon ${slot.version || '(unknown)'}, which is not supported. ` +
+      `Only versions up to ${MAX_SUPPORTED_VERSION.join('.')} can be flashed.`,
+    'error',
+  )
+  return true
+}
+
 function checkSetup(slot: SlotData): boolean {
   if (!slot.valid || slot.startptr === undefined) return false
   const [otherStart, otherEnd] = slotAddr(other(slot.id))
@@ -191,10 +217,12 @@ async function runSmartFlow(d: DfuSeDevice) {
   const A = await readSlot('A', d)
   slotInfo.A = A
   if (checkSetup(A)) {
+    if (rejectUnsupportedVersion(A)) return
     await flashPayload(other(A.id), d)
     return
   }
   if (A.valid) {
+    if (rejectUnsupportedVersion(A)) return
     await swapSlot(A, d)
     await flashPayload('A', d)
     return
@@ -203,10 +231,12 @@ async function runSmartFlow(d: DfuSeDevice) {
   const B = await readSlot('B', d)
   slotInfo.B = B
   if (checkSetup(B)) {
+    if (rejectUnsupportedVersion(B)) return
     await flashPayload(other(B.id), d)
     return
   }
   if (B.valid) {
+    if (rejectUnsupportedVersion(B)) return
     await swapSlot(B, d)
     await flashPayload('B', d)
     return

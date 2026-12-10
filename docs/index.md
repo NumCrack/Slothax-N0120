@@ -2,13 +2,19 @@
 
 ## Flasher
 
+::: warning ⚠️ Read before flashing
+1. Flashing this bootloader modifies your calculator, may void its warranty, and can **leave it BRICKED** if you follow the steps wrongly, or flash bad/invalid firmware to the boot sector. Only proceed if you have experience with firmware flashing, device modification and recovery. Join our [Discord server](https://discord.gg/D8dKsYvVSR) if you need help or want to ask questions.
+2. Slothax only works up to and including version 26.4.0. If your calculator is on any higher version, check out the
+[NumCrack profile](https://github.com/NumCrack/) for potential newer bootloader flashers.
+:::
+
+::: danger 🚫 Do NOT use NumWorks Recovery
+Never flash your calculator with NumWorks' recovery tools at https://my.numworks.com/devices/rescue#/, during or after this process. Doing so will **permanently brick your device**, with no way to recover it. If something goes wrong or if you want to re-install NumWorks' official Epsilon bootloader, stop and ask for help on our [Discord server](https://discord.gg/D8dKsYvVSR) instead.
+:::
+
 1. Plug your NumWorks N0120 into your computer with a data USB cable and put it in Rescue DFU mode (hold 6 + RESET).
 2. Click **Connect calculator** and pick the device in the browser popup.
 3. Press Flash bootloader below.
-
-::: warning
-Don't unplug the calculator while it is being flashed.
-:::
 
 <ClientOnly>
   <Flasher />
@@ -47,3 +53,8 @@ On Windows, the browser can only talk to the calculator if it uses the **WinUSB*
 ### Black screen with a red LED, and the calculator isn't detected
 
 This shouldn't happen. However, if it somehow does, your device is probably bricked. Don't try anything else: join our [Discord server](https://discord.gg/D8dKsYvVSR) and we'll help you recover it.
+
+## Credits
+
+- [Maxime](https://blog.mfriess.xyz/slothax/) for the original Slothax research this project is based on.
+- The web flasher was inspired by the [Phi 2 N0115 installer](https://phi.getomega.dev/install/n0115/index.html).
