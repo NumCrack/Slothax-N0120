@@ -30,6 +30,13 @@ volatile uint32_t* const FLASH_BOOT_PRG  = reinterpret_cast<volatile uint32_t*>(
 constexpr uint32_t ROM_BOOT_ADDRESS  = 0x1FF0;
 constexpr uint32_t ROM_BOOT_ADDRESSES = ROM_BOOT_ADDRESS | (ROM_BOOT_ADDRESS << 16);
 
+constexpr uint32_t FLASH_BOOT_ADDRESS = 0x0800;
+
+volatile uint32_t* const RCC_APB4ENR = reinterpret_cast<volatile uint32_t*>(0x580244F4);
+constexpr uint32_t RCC_SYSCFGEN      = (1u << 1);
+volatile uint32_t* const SYSCFG_UR2  = reinterpret_cast<volatile uint32_t*>(0x58000708);
+volatile uint32_t* const SYSCFG_UR3  = reinterpret_cast<volatile uint32_t*>(0x5800070C);
+
 constexpr uint32_t FLASH_KEY1 = 0x45670123;
 constexpr uint32_t FLASH_KEY2 = 0xCDEF89AB;
 constexpr uint32_t OPTKEY1    = 0x08192A3B;
@@ -253,6 +260,25 @@ static uint32_t flash_program_word256(uint32_t dest, const uint32_t* words8) {
     return *FLASH_SR;
 }
 
+static bool arm_syscfg_boot(uint32_t bootHigh) {
+    *RCC_APB4ENR |= RCC_SYSCFGEN;
+    (void)*RCC_APB4ENR;
+    const uint32_t ur2 = *SYSCFG_UR2;
+    const uint32_t ur3 = *SYSCFG_UR3;
+    *SYSCFG_UR2 = (ur2 & 0x0000FFFFu) | (bootHigh << 16);  // BOOT_ADD0 in [31:16]
+    *SYSCFG_UR3 = (ur3 & 0xFFFF0000u) | bootHigh;          // BOOT_ADD1 in [15:0]
+    __asm__ volatile ("dsb sy\nisb");
+    return ((*SYSCFG_UR2 >> 16) == bootHigh) && ((*SYSCFG_UR3 & 0xFFFFu) == bootHigh);
+}
+
+[[noreturn]] static void warm_reset() {
+    volatile uint32_t* const SCB_AIRCR = reinterpret_cast<volatile uint32_t*>(0xE000ED0Cu);
+    __asm__ volatile ("cpsid i\ndsb sy");
+    *SCB_AIRCR = (*SCB_AIRCR & 0x700u) | 0x05FA0004u;
+    __asm__ volatile ("dsb sy");
+    while (true) { __asm__ volatile ("wfi"); }
+}
+
 extern "C" int main() {
     debug_led(true, true, false);
     Display display;
@@ -267,7 +293,6 @@ extern "C" int main() {
 
     uint32_t wpsnCur            = *FLASH_WPSN_CUR;
     uint32_t wpsnPrg            = *FLASH_WPSN_PRG;
-    uint32_t originalBootAddresses = *FLASH_BOOT_CUR;
 
     body_kv(display, 0, 0, "WRP0_CUR ", wpsnCur, (wpsnCur & 1u) ? Color::Green : Color::Red);
     body_kv(display, 0, 1, "WRP0_PRG ", wpsnPrg, (wpsnPrg & 1u) ? Color::Green : Color::Red);
@@ -498,7 +523,15 @@ extern "C" int main() {
     }
 
     body(display, 4, "Verify   : 100% MATCH   ", Color::Green);
-    body(display, 5, "Restoring boot configuration...", Color::Secondary);
+    body(display, 5, "Handing off to new bootloader...", Color::Secondary);
+
+    if (arm_syscfg_boot(FLASH_BOOT_ADDRESS)) {
+        body(display, 6, "Done. Resetting into new bootloader...", Color::Accent);
+        delay_ms(1000);
+        warm_reset();
+    }
+
+    body(display, 6, "SYSCFG override failed; committing option byte...", Color::Yellow);
 
     {
         *FLASH_CCR    = 0x0FFE0000u;
@@ -515,7 +548,7 @@ extern "C" int main() {
         }
 
         *FLASH_WPSN_PRG = wpsnProgram;
-        *FLASH_BOOT_PRG = originalBootAddresses;
+        *FLASH_BOOT_PRG = (ROM_BOOT_ADDRESS << 16) | FLASH_BOOT_ADDRESS;
         __asm__ volatile ("dsb sy\nisb");
 
         *FLASH_OPTCCR = OPT_CLR_OPTCHANGEERR;
@@ -530,13 +563,19 @@ extern "C" int main() {
             __asm__ volatile ("nop"); ++iters;
         }
 
+        *FLASH_OPTCR |= OBL_LAUNCH;
+        __asm__ volatile ("dsb sy\nisb");
+        uint32_t oblIters = 0;
+        while ((*FLASH_OPTCR & OBL_LAUNCH) && oblIters < 5000000u) {
+            __asm__ volatile ("nop"); ++oblIters;
+        }
+
         *FLASH_OPTCR |= OPT_LOCK;
         *FLASH_CR    |= FLASH_CR_LOCK;
     }
 
-    body(display, 6, "Done. Resetting into new bootloader...", Color::Accent);
     delay_ms(1000);
-    reboot_to_rom_dfu();
+    warm_reset();
 
     return 0;
 }
