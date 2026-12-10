@@ -20,6 +20,12 @@ Never flash your calculator with NumWorks' recovery tools at https://my.numworks
   <Flasher />
 </ClientOnly>
 
+::: warning ⚠️ Slot layout after flashing
+**Slot A and B are now both corrupted.** Don't try to boot them!
+
+To install custom firmware, go to the [LibreHax flasher](https://librehax.andrei1010.dev/) and follow **steps 4 and 5** only.
+:::
+
 ## Troubleshooting
 
 ### Linux: the calculator doesn't show up in the connect dialog
